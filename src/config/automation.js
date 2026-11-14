@@ -2,8 +2,7 @@ const axios = require("axios");
 const moment = require("moment-timezone");
 const Rate = require("../models/rates");
 
-const BYBIT_URL = "https://www.bybitglobal.com/x-api/fiat/otc/item/online";
-const NOSH_URL = "https://api.nosh.ng/v2/wallets/rates";
+const BYBIT_URL = "https://api2.bybit.com/fiat/otc/item/online";
 const COINGECKO_BTC_URL =
   "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd";
 
@@ -92,18 +91,12 @@ async function fetchBybitBTCCluster() {
     itemRegion: 1,
   };
 
-  const res = await axios.post(
-    "https://www.bybitglobal.com/x-api/fiat/otc/item/online",
-    payload,
-    {
-      headers: {
-        "Content-Type": "application/json;charset=UTF-8",
-        Accept: "application/json",
-        Origin: "https://www.bybit.com",
-        Referer: "https://www.bybit.com/",
-      },
+  const res = await axios.post(BYBIT_URL, payload, {
+    headers: {
+      "Content-Type": "application/json;charset=UTF-8",
+      Accept: "application/json",
     },
-  );
+  });
 
   const items = res.data?.result?.items || [];
 
@@ -190,15 +183,10 @@ async function fetchUSDTNGN() {
   }
 }
 
-async function fetchNosh(amount) {
-  const payload = {
-    cryptoValue: "",
-    dollarValue: String(amount),
-    network: "BTC",
-  };
-
-  const res = await axios.post(NOSH_URL, payload);
-  return Math.round(res.data.NGNAmount / amount);
+// Reference USD/NGN used to sanity-check the Bybit BTC cluster.
+// USDT/NGN from CoinGecko is a close proxy for USD/NGN.
+async function fetchRealUsdNgn() {
+  return fetchUSDTNGN();
 }
 
 /* ==============================
@@ -287,10 +275,6 @@ VW: ${f2(state.sell_cluster?.vw)}
 Low: ${f2(state.sell_cluster?.low)}
 High: ${f2(state.sell_cluster?.high)}
  
-NOSH
-Min: ${safe(state.nosh_min)}
-Max: ${safe(state.nosh_max)}
-
 🏦 JEROID BTC
 Buy: ${f2(state.jeroid?.btc?.buy)}
 Sell: ${f2(state.jeroid?.btc?.sell)}
@@ -367,8 +351,6 @@ async function engineLoop() {
 
       const btc_price = await fetchBTC();
       const usdt_ngn = (await fetchUSDTNGN()) || engine_state.ngn_usd;
-      const nosh_min = await fetchNosh(1);
-      const nosh_max = await fetchNosh(50000);
 
       /* FLASH DROP */
       if (btc_last_price) {
@@ -515,8 +497,6 @@ async function engineLoop() {
         sell_vw_change_24h,
         jamestown_buy,
         jamestown_sell,
-        nosh_min,
-        nosh_max,
         btc_usd: btc_price,
         ngn_usd: usdt_ngn,
         btc_flash_active,

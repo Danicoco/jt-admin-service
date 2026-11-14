@@ -8,6 +8,7 @@ const errorHandler = require("../../../utils/errorHandler");
 const { getOtp, verifyOtp, verifyOtpTemp } = require("../../../helpers/twilio");
 const { sendEmailNotification } = require("../../../services/emailNotification");
 const Role = require("../../../models/role");
+const { loginAlertTemplate, loginContext } = require("../../../utils/emails/loginAlert");
 
 
 const Controller = {
@@ -70,6 +71,14 @@ const Controller = {
         const role = await Role.findOne({ _id: adminExist.roleId });
         req.session.admin = adminExist;
         var token = Controller.getToken(adminExist, role);
+
+        // fire-and-forget: a mail failure must never block the login
+        sendEmailNotification(
+          adminExist.email,
+          "New sign-in to your Jamestown admin account",
+          loginAlertTemplate(adminExist.firstName, loginContext(req)),
+        ).catch((e) => console.error("admin login alert email error:", e.message));
+
         return jsonS(res, 200, "success", token, {});
         
       } catch (error) {
