@@ -12,6 +12,7 @@ const {
   addAddresses,
   updateAddresses,
   getCryptoTransactions,
+  completeCryptoSale,
   getGiftCardSellRequest,
   getTradeChart,
   getTradeMetrics,
@@ -21,13 +22,31 @@ const {
 
 const Controller = {
   listCryptoTrans: async (req, res) => {
-    const { giftcard, cryptoType, coin, transactionType, page = 1 } = req.query;
+    const { giftcard, cryptoType, coin, transactionType, completion, page = 1 } = req.query;
     try {
-      const trans = await getCryptoTransactions(cryptoType, coin, giftcard, transactionType, page);
+      const trans = await getCryptoTransactions(cryptoType, coin, giftcard, transactionType, page, 20, completion);
       return jsonS(res, 200, "Crypto Transaction fetched", trans);
     } catch (err) {
       console.error("Error fetching crypto transaction:", err);
       return jsonFailed(res, {}, "Cannot fetch crypto transaction", 500);
+    }
+  },
+  completeCryptoSale: async (req, res) => {
+    const { id } = req.params;
+    const { finalAmount, note } = req.body || {};
+    try {
+      const trans = await completeCryptoSale(id, {
+        finalAmount,
+        note,
+        admin: { id: req.user?.id, email: req.user?.email },
+      });
+      return jsonS(res, 200, "Crypto sale marked as completed", trans);
+    } catch (err) {
+      const status = err?.response?.status;
+      const message = err?.response?.data?.message;
+      if (status && status < 500 && message) return jsonFailed(res, {}, message, status);
+      console.error("Error completing crypto sale:", err?.response?.data || err.message);
+      return jsonFailed(res, {}, "Cannot mark crypto sale as completed", 500);
     }
   },
   metrics: async (req, res) => {

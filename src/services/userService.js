@@ -47,8 +47,15 @@ async function getOverview(userId) {
   return safe(() => client.get(`/internal/customers/${userId}/overview`), null);
 }
 
-async function getCryptoTransactions(cryptoType, coin, giftcard, transactionType, page = 1, limit = 20) {
-  return safe(() => walletClient.get(`/internal/crypto/transactions`, { params: { ...(cryptoType && { crytoType: cryptoType }), ...(coin && { coin }), ...(giftcard && { giftcard }),  ...(transactionType && { transactionType }), page, limit } }));
+async function getCryptoTransactions(cryptoType, coin, giftcard, transactionType, page = 1, limit = 20, completion) {
+  return safe(() => walletClient.get(`/internal/crypto/transactions`, { params: { ...(cryptoType && { crytoType: cryptoType }), ...(coin && { coin }), ...(giftcard && { giftcard }),  ...(transactionType && { transactionType }), ...(completion && { completion }), page, limit } }));
+}
+
+// Not wrapped in safe(): the caller needs the wallet service's status/message
+// (e.g. 409 when the sale was already completed).
+async function completeCryptoSale(id, body) {
+  const { data } = await walletClient.patch(`/internal/crypto/transactions/${encodeURIComponent(id)}/complete`, body);
+  return data?.data;
 }
 
 async function getTradeMetrics() {
@@ -205,6 +212,7 @@ module.exports = {
   getTransactions,
   setUserStatus,
   getCryptoTransactions,
+  completeCryptoSale,
   getGiftCardSellRequest,
   getTradeChart,
   getTradeMetrics,

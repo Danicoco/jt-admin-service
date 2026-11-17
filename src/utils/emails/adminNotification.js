@@ -91,7 +91,7 @@ const adminNotification = (admin, body) => {
     <div class="content">
       <p>Hello ${admin.firstName},</p>
 
-      <p>${body.user.firstName} ${body.user.lastName} just ${body.transactionType} ${body.name}. Below are the details:</p>
+      <p>${body.message || `${body.user.firstName} ${body.user.lastName} just ${body.transactionType} ${body.name}.`} Below are the details:</p>
 
       <div class="details-box">
         <p><strong>Amount:</strong> ${body.transaction.amount}</p>
