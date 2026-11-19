@@ -6,6 +6,7 @@ const router = express.Router({ caseSensitive: true, });
 
 router.get("/crypto", auth, TradeController.listCryptoTrans);
 router.patch("/crypto/:id/complete", auth, TradeController.completeCryptoSale);
+router.patch("/crypto/:id/reminders", auth, TradeController.setCryptoSaleReminders);
 router.get("/charts", auth, TradeController.chart);
 router.get("/metrics", auth, TradeController.metrics);
 router.get("/gift-card-requests", auth, TradeController.giftCardRequest);

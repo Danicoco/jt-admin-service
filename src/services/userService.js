@@ -58,6 +58,12 @@ async function completeCryptoSale(id, body) {
   return data?.data;
 }
 
+// Not wrapped in safe() for the same reason as completeCryptoSale.
+async function setCryptoSaleReminders(id, body) {
+  const { data } = await walletClient.patch(`/internal/crypto/transactions/${encodeURIComponent(id)}/reminders`, body);
+  return data?.data;
+}
+
 async function getTradeMetrics() {
   return safe(() => walletClient.get(`/internal/crypto/transactions/metrics`));
 }
@@ -213,6 +219,7 @@ module.exports = {
   setUserStatus,
   getCryptoTransactions,
   completeCryptoSale,
+  setCryptoSaleReminders,
   getGiftCardSellRequest,
   getTradeChart,
   getTradeMetrics,
