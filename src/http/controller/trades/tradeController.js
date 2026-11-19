@@ -13,6 +13,7 @@ const {
   updateAddresses,
   getCryptoTransactions,
   completeCryptoSale,
+  setCryptoSaleReminders,
   getGiftCardSellRequest,
   getTradeChart,
   getTradeMetrics,
@@ -47,6 +48,23 @@ const Controller = {
       if (status && status < 500 && message) return jsonFailed(res, {}, message, status);
       console.error("Error completing crypto sale:", err?.response?.data || err.message);
       return jsonFailed(res, {}, "Cannot mark crypto sale as completed", 500);
+    }
+  },
+  setCryptoSaleReminders: async (req, res) => {
+    const { id } = req.params;
+    const { muted } = req.body || {};
+    try {
+      const trans = await setCryptoSaleReminders(id, {
+        muted,
+        admin: { id: req.user?.id, email: req.user?.email },
+      });
+      return jsonS(res, 200, muted ? "Reminders turned off for this sale" : "Reminders turned on for this sale", trans);
+    } catch (err) {
+      const status = err?.response?.status;
+      const message = err?.response?.data?.message;
+      if (status && status < 500 && message) return jsonFailed(res, {}, message, status);
+      console.error("Error updating crypto sale reminders:", err?.response?.data || err.message);
+      return jsonFailed(res, {}, "Cannot update reminders for this sale", 500);
     }
   },
   metrics: async (req, res) => {
