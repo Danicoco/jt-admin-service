@@ -343,7 +343,7 @@ const routes = [
     auth: "none",
     summary: "Admin login",
     description:
-      "Returns a JWT valid for 90 days plus the admin's role permissions. Inactive or unverified admins can't log in, " +
+      "Returns a JWT valid for 5 minutes plus the admin's role permissions. Inactive or unverified admins can't log in, " +
       "and every admin request re-checks the account, so a deactivated admin's existing token stops working within 30 seconds.",
     body: { email: "ops@jamestown.ng", password: "Adm1n!pass" },
     required: ["email", "password"],
@@ -355,17 +355,19 @@ const routes = [
         token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6ImMyYTll…",
         token_type: "jwt",
         permissions: PERMISSIONS,
-        expiresIn: 7776000,
+        mustChangePassword: false,
+        expiresIn: 300,
       }),
       400: fail("Invalid username or password", null),
       403: described("Correct password, but the admin is inactive or unverified", fail("Your admin account is inactive. Contact an administrator.", null)),
       404: fail("Admin not found", null),
+      429: fail("Too many incorrect password attempts. Try again in 30 minutes.", null),
     },
   }),
   route("post", "/admin/signup", {
-    tag: "Auth",
-    auth: "none",
+    tag: "Admins & roles",
     summary: "Create an admin account",
+    description: "Requires a logged-in admin whose role has Admin: canCreate. The new admin must change this password on first login; until then other endpoints return 403 with code PASSWORD_CHANGE_REQUIRED.",
     body: {
       firstName: "Tolu",
       lastName: "Bello",
@@ -379,6 +381,7 @@ const routes = [
     responses: {
       200: ok("success", {}),
       400: fail("An account already exists with this email"),
+      403: fail("You don't have permission to do this (Admin: canCreate)", null),
     },
   }),
   route("post", "/admin/verify/phone", {
@@ -388,7 +391,7 @@ const routes = [
     body: { phoneNumber: "+2348031234567", otp: "482913" },
     required: ["phoneNumber", "otp"],
     responses: {
-      200: ok("success", { email: "ops@jamestown.ng", is_user: true, role: "admin", token: "eyJhbGciOi…", token_type: "jwt", expiresIn: 7776000 }),
+      200: ok("success", { email: "ops@jamestown.ng", is_user: true, role: "admin", token: "eyJhbGciOi…", token_type: "jwt", expiresIn: 300 }),
       400: fail("Invalid 6-digit code", null),
       404: fail("User not found", null),
     },
@@ -400,33 +403,6 @@ const routes = [
     body: { phoneNumber: "+2348031234567" },
     required: ["phoneNumber"],
     responses: { 200: ok("success", {}), 400: fail("Unable to verify phone number", null) },
-  }),
-  route("post", "/admin/forgot-password", {
-    tag: "Auth",
-    auth: "none",
-    summary: "Email a password-reset OTP",
-    body: { email: "ops@jamestown.ng" },
-    required: ["email"],
-    responses: { 200: ok("Your password rest otp has been sent to your mail."), 404: fail("Admin not found") },
-  }),
-  route("post", "/admin/verify-otp", {
-    tag: "Auth",
-    auth: "none",
-    summary: "Verify the password-reset OTP",
-    body: { email: "ops@jamestown.ng", otp: "551203" },
-    required: ["email", "otp"],
-    responses: { 200: ok("OTP verified successfully."), 400: fail("Invalid OTP. Please try again.") },
-  }),
-  route("patch", "/admin/reset-password", {
-    tag: "Auth",
-    auth: "none",
-    summary: "Set a new password (after /admin/verify-otp)",
-    body: { email: "ops@jamestown.ng", newPassword: "N3w!Admin2026" },
-    required: ["email", "newPassword"],
-    responses: {
-      200: ok("Password reset successfully."),
-      403: fail("You cannot verify your password without verifying your OTP."),
-    },
   }),
 
   // ---------------------------------------------------------- Admins, roles & settings
@@ -514,6 +490,7 @@ const routes = [
     responses: {
       200: ok("Password changed successfully", {}),
       400: fail("Current password is incorrect"),
+      429: fail("Too many incorrect password attempts. Try again in 30 minutes.", null),
     },
   }),
 

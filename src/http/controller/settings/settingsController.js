@@ -1,6 +1,7 @@
 const Admin = require("../../../models/admin");
 const { jsonS, jsonFailed } = require('../../../utils');
 const bcrypt = require("bcryptjs");
+const { checkWithLimit } = require("../../../utils/attemptLimit");
 
 const Controller = {
     getSettings: async (req, res) => {
@@ -68,8 +69,11 @@ const Controller = {
                 return jsonFailed(res, {}, "User not found", 404);
             }
 
-            const isMatch = await bcrypt.compare(currentPassword, user.password);
-            if (!isMatch) {
+            const passwordCheck = await checkWithLimit(Admin, user._id, "password", () =>
+                bcrypt.compare(String(currentPassword || ""), user.password)
+            );
+            if (passwordCheck.locked) return jsonFailed(res, {}, passwordCheck.message, 429);
+            if (!passwordCheck.ok) {
                 return jsonFailed(res, {}, "Current password is incorrect", 400);
             }
 
@@ -81,9 +85,14 @@ const Controller = {
                 return jsonFailed(res, {}, "Password must be at least 8 characters, include a number and a special character", 400);
             }
 
+            if (newPassword === currentPassword) {
+                return jsonFailed(res, {}, "New password must be different from the current password", 400);
+            }
+
             const hashedPassword = bcrypt.hashSync(newPassword, 8);
 
             user.password = hashedPassword;
+            user.mustChangePassword = false;
             await user.save();
 
             return jsonS(res, 200, "Password changed successfully", {});

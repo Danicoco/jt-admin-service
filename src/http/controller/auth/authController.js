@@ -8,6 +8,7 @@ const errorHandler = require("../../../utils/errorHandler");
 const { getOtp, verifyOtp, verifyOtpTemp } = require("../../../helpers/twilio");
 const { sendEmailNotification } = require("../../../services/emailNotification");
 const Role = require("../../../models/role");
+const { checkWithLimit } = require("../../../utils/attemptLimit");
 const { loginAlertTemplate, loginContext } = require("../../../utils/emails/loginAlert");
 
 
@@ -32,7 +33,7 @@ const Controller = {
             if (!dbRole) return jsonFailed(res, {}, "Role not found", 400);
 
             const hashedPassword = bcrypt.hashSync(password, 8);
-            await Admin.create({ _id: uuidv4(), firstName, lastName, email:  email.toLowerCase(), password: hashedPassword, phoneNumber, role, roleId });
+            await Admin.create({ _id: uuidv4(), firstName, lastName, email:  email.toLowerCase(), password: hashedPassword, phoneNumber, role, roleId, mustChangePassword: true });
             await Role.updateOne({ _id: dbRole._id }, { numberOfUserAssigned: Number(dbRole.numberOfUserAssigned || 0) + 1 });
             //getOtp(phoneNumber);
             // const authToken = Controller.getToken(user);
@@ -55,8 +56,11 @@ const Controller = {
 
         // check the password first, so account status isn't revealed to
         // someone who only knows the email
-        const passwordIsValid = bcrypt.compareSync(String(password || ""), adminExist.password);
-        if (!passwordIsValid) {
+        const passwordCheck = await checkWithLimit(Admin, adminExist._id, "password", () =>
+          bcrypt.compare(String(password || ""), adminExist.password),
+        );
+        if (passwordCheck.locked) return jsonFailed(res, null, passwordCheck.message, 429);
+        if (!passwordCheck.ok) {
           return jsonFailed(res, null, "Invalid username or password");
         }
 
@@ -151,7 +155,7 @@ const Controller = {
         },
         config.jwt_secret,
         {
-            expiresIn: 7776000, // 90 days
+            expiresIn: config.admin_token_ttl_seconds,
         }
         );
     
@@ -162,7 +166,8 @@ const Controller = {
         token: token,
         token_type: "jwt",
         permissions: role?.permissions,
-        expiresIn: 7776000,
+        mustChangePassword: admin.mustChangePassword !== false,
+        expiresIn: config.admin_token_ttl_seconds,
         };
     },
 
@@ -177,94 +182,6 @@ const Controller = {
         }
     },
 
-    sendResetPassword: async (req, res) => {
-        const { email } = req.body;
-
-        try {
-            const user = await Admin.findOne({ email: email.toLowerCase() });
-            if (!user) {
-                return jsonFailed(res, {}, "Admin not found", 404);
-            }
-
-            const otp = Math.floor(100000 + Math.random() * 900000).toString();
-
-            req.session.otp = otp;
-            req.session.otpExpires = Date.now() * 1800000;
-
-            const subject = "Reset Password Otp";
-            const text = `Your password reset otp is ${otp}. Kindly note that this otp is valid for 30 minutes.`;
-
-            await sendEmailNotification(user.email, subject, text);
-
-            return jsonS(res, 200, "Your password rest otp has been sent to your mail.")
-        } catch (error) {
-            console.error("There was an error sending otp to the user:", error);
-            return jsonFailed(res, {}, "Internal server error", 500);
-        };
-    },
-
-    verifyOtp: async (req, res) => {
-        const { email, otp } = req.body;
-
-        if (!email || !otp) {
-            return jsonFailed(res, {}, "Email and OTP are required.", 400);
-        }
-
-        try {
-            const storedOtp = req.session.otp;
-          const otpExpires = req.session.otpExpires;
-
-          if (Date.now() > otpExpires) {
-            return jsonFailed(res, {}, "OTP expired. Please request a new one.", 400);
-          }
-
-          if (otp !== storedOtp) {
-            return jsonFailed(res, {}, "Invalid OTP. Please try again.", 400);
-          }
-
-          req.session.isOtpVerified = true;
-          req.session.otp = undefined;
-          req.session.otpExpires = undefined;
-
-          return jsonS(res, 200, "OTP verified successfully.");
-        } catch (error) {
-            return jsonFailed(res, {}, "Internal server error", 500);
-        };
-    },
-
-    resetPassword: async (req, res) => {
-        const { email, newPassword } = req.body;
-
-        if (!email || !newPassword) {
-            return jsonFailed(res, {}, "Your email and new password are required.", 400);
-        }
-
-        try {
-            if (!req.session.isOtpVerified) {
-                return jsonFailed(res, {}, "You cannot verify your password without verifying your OTP.", 403);
-            }
-
-            const user = await Admin.findOne({ email: email.toLowerCase() });
-            if (!user) {
-                return jsonFailed(res, {}, "Admin not found.", 404);
-            }
-
-            const hashedPassword = bcrypt.hashSync(newPassword, 8);
-            user.password = hashedPassword;
-
-            await Admin.updateOne(
-                { _id: user._id },
-                {$set:{password: hashedPassword}}
-            );
-
-            req.session.isOtpVerified = false;
-
-            return jsonS(res, 200, "Password reset successfully.");
-        } catch (error) {
-            console.error("Error resetting password:", error);
-            return jsonFailed(res, {}, "Internal server error.", 500);
-        }
-    },
   
 };
 module.exports = Controller;
