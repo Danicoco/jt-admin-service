@@ -22,6 +22,29 @@ const {
 } = require("../../../services/userService");
 
 const Controller = {
+  listReferralWithdrawals: async (req, res) => {
+    if (process.env.NEW_REFERRAL_V2_ENABLED !== 'true') return jsonFailed(res, {}, 'Referral withdrawals are temporarily unavailable', 503);
+    try {
+      const { referralWithdrawalsRuntime } = require('../../../services/referralWithdrawalsRuntime');
+      const rows = await referralWithdrawalsRuntime().requests.find({ status: 'pending' },
+        { projection: { userId: 1, amountKobo: 1, status: 1, createdAt: 1 } }).sort({ createdAt: 1, _id: 1 }).limit(100).toArray();
+      if (rows.some(r => typeof r.userId !== 'string' || !r.userId || !Number.isSafeInteger(r.amountKobo) || r.amountKobo <= 0)) throw new Error('Withdrawal data requires reconciliation');
+      return jsonS(res, 200, 'Pending referral withdrawals', rows.map(r => ({ id: String(r._id), userId: r.userId,
+        amount: r.amountKobo / 100, status: r.status, createdAt: r.createdAt })));
+    } catch (error) { console.error('Referral withdrawals unavailable:', error?.message); return jsonFailed(res, {}, 'Unable to load referral withdrawals', 503); }
+  },
+  decideReferralWithdrawal: async (req, res) => {
+    if (process.env.NEW_REFERRAL_V2_ENABLED !== 'true') return jsonFailed(res, {}, 'Referral withdrawals are temporarily unavailable', 503);
+    const requestId = req.params.id, reviewedBy = req.user?.id, { decision, reason = '' } = req.body || {};
+    if (typeof requestId !== 'string' || !/^[a-f0-9]{64}$/.test(requestId) || typeof reviewedBy !== 'string' || !reviewedBy ||
+        !['approved', 'rejected'].includes(decision) || typeof reason !== 'string' || reason.length > 500) return jsonFailed(res, {}, 'Invalid withdrawal review', 400);
+    try {
+      const { referralWithdrawalsRuntime } = require('../../../services/referralWithdrawalsRuntime');
+      const result = await referralWithdrawalsRuntime().withdrawals.decide({ requestId, reviewedBy, decision, reason });
+      if (result.status === decision) return jsonS(res, 200, 'Referral withdrawal reviewed', result);
+      return jsonFailed(res, {}, result.status === 'not_found' ? 'Withdrawal request not found' : 'Withdrawal request was already reviewed', result.status === 'not_found' ? 404 : 409);
+    } catch (error) { console.error('Referral withdrawal review failed:', error?.message); return jsonFailed(res, {}, 'Unable to review referral withdrawal', 503); }
+  },
   listCryptoTrans: async (req, res) => {
     const { giftcard, cryptoType, coin, transactionType, completion, page = 1 } = req.query;
     try {
