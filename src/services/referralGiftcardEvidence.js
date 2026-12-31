@@ -14,12 +14,16 @@ function giftcardSaleEvidence(card, ledger, review, userId) {
   const completedAt = observed ? ledger?.createdAt : card.completedAt;
   if (card.status !== 'completed' || !(completedAt instanceof Date) || !Number.isFinite(completedAt.getTime()) ||
       completedAt < card.createdAt || !['catalog-v1', 'catalog-legacy-v1', 'catalog-observed-v1'].includes(card.verifiedPricing?.version) ||
-      typeof card.verifiedPricing.sourceCurrency !== 'string' || !/^[A-Z]{3}$/.test(card.verifiedPricing.sourceCurrency) || !Number.isSafeInteger(card.verifiedPricing.payoutKobo) ||
+      !Number.isSafeInteger(card.verifiedPricing.payoutKobo) ||
       card.verifiedPricing.payoutKobo <= 0 || review?.verified !== true || review?.cardId !== String(card._id) ||
       typeof review.reviewedBy !== 'string' || !review.reviewedBy || !(review.reviewedAt instanceof Date) ||
       !Number.isFinite(review.reviewedAt.getTime()) || review.reviewedAt < card.createdAt || review.reviewedAt > completedAt) return { status: 'review' };
   const faceMinor = moneyMinor(card.amount), quantity = Number(card.quantity);
-  const currency = card.verifiedPricing.sourceCurrency;
+  const quotedCurrency = card.verifiedPricing.sourceCurrency;
+  const currency = quotedCurrency ?? review.sourceCurrency;
+  if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency) ||
+      (quotedCurrency != null && review.sourceCurrency != null && quotedCurrency !== review.sourceCurrency) ||
+      (quotedCurrency == null && review.sourceCurrency !== currency)) return { status: 'review' };
   const confirmedMinor = review.faceValueSourceMinor ?? (currency === 'USD' ? review.faceValueUsdCents : null);
   if (!faceMinor || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000 ||
       !Number.isSafeInteger(faceMinor * quantity) || faceMinor * quantity !== confirmedMinor ||

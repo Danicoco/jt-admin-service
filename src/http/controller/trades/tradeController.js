@@ -68,7 +68,7 @@ const Controller = {
       return jsonFailed(res, {}, 'A valid confirmed face value is required', 400);
     try {
       const { recordGiftcardFaceReview } = require('../../../services/giftcardFaceReviewRuntime');
-      const result = await recordGiftcardFaceReview({ cardId: req.params.id, reviewedBy, faceValueUsdCents, faceValueSourceMinor });
+      const result = await recordGiftcardFaceReview({ cardId: req.params.id, reviewedBy, faceValueUsdCents, faceValueSourceMinor, sourceCurrency: req.body?.sourceCurrency });
       if (result.status === 'recorded' || result.status === 'already_recorded') return jsonS(res, 200, 'Face value reviewed', result);
       return jsonFailed(res, {}, result.status === 'mismatch' ? 'Confirmed value does not match the request' : 'This request cannot be reviewed', 409);
     } catch (error) {
