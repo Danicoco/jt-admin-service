@@ -11,8 +11,8 @@ const heldFilter = doc => Object.hasOwn(doc, 'pendingWithdrawal') ? doc.pendingW
 // Unmounted candidate. The caller must authenticate the customer and intent,
 // or authenticate and authorize the staff reviewer. The balances collection is
 // the dedicated v2 collection, never the legacy balance. No request credits a wallet.
-function createReferralWithdrawalRequestsMongo({ client, balances, wallets, users, transactions, requests, audits, now = () => new Date() }) {
-  if (!client || !balances || !wallets || !users || !transactions || !requests || !audits || typeof now !== 'function') throw new TypeError('Referral storage configuration required');
+function createReferralWithdrawalRequestsMongo({ client, balances, wallets, users, transactions, requests, audits, verifyPaymentEvidence = async () => false, now = () => new Date() }) {
+  if (!client || !balances || !wallets || !users || !transactions || !requests || !audits || typeof verifyPaymentEvidence !== 'function' || typeof now !== 'function') throw new TypeError('Referral storage configuration required');
   async function transact(work) {
     const session = client.startSession();
     try { let result; await session.withTransaction(async () => { result = await work(session); }); return result; }
@@ -73,6 +73,10 @@ function createReferralWithdrawalRequestsMongo({ client, balances, wallets, user
           if (changed.modifiedCount !== 1) throw new Error('Referral balance changed concurrently');
           result = { status: 'rejected' };
         } else {
+          // Fail closed even if called outside the HTTP controller. The verifier
+          // must reread and guard trade, fraud and refund evidence in this same
+          // transaction; a staff checkbox or an old snapshot is not enough.
+          if (await verifyPaymentEvidence({ request: req, balance, reviewedBy, session, asOf: at }) !== true) return { status: 'review' };
           const user = await users.findOne({ _id: req.userId }, { session });
           if (!user || user.isActive === false || user.isDeleted === true ||
               (user.watchlistFlag != null && user.watchlistFlag.flagged !== false) ||
@@ -99,7 +103,8 @@ function createReferralWithdrawalRequestsMongo({ client, balances, wallets, user
         }
         const updated = await requests.updateOne({ _id: requestId, status: 'pending' }, { $set: { ...result, reviewedBy, reviewedAt: at, reason } }, { session });
         if (updated.modifiedCount !== 1) throw new Error('Withdrawal changed concurrently');
-        await audits.insertOne({ _id: randomUUID(), type: 'referral_withdrawal_review', requestId, userId: req.userId, decision, reviewedBy, reviewedAt: at, reason }, { session });
+        await audits.insertOne({ _id: randomUUID(), type: 'referral_withdrawal_review', requestId, userId: req.userId, decision, reviewedBy, reviewedAt: at, reason,
+          evidenceReviewed: decision === 'approved' }, { session });
         return result;
       });
     },

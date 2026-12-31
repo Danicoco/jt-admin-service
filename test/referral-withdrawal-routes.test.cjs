@@ -18,11 +18,11 @@ try {
   };
   require('../src/routes/v1/trade');
 } finally { Module._load = original; }
-test('both referral withdrawal routes require admin authentication and trade permission', () => {
-  for (const path of ['/referrals/withdrawals', '/referrals/withdrawals/:id/decision']) {
+test('referral withdrawal routes require admin authentication and trade permission', () => {
+  for (const path of ['/referrals/withdrawals', '/referrals/withdrawals/:id/evidence', '/referrals/withdrawals/:id/decision', '/gift-card/:id/face-review', '/referrals/slots/review', '/referrals/slots/:id/review', '/referrals/slots/:id/release']) {
     const route = registered.find(item => item.path === path);
     assert.equal(route.handlers[0], auth);
     assert.equal(route.handlers[1], permission);
   }
-  assert.deepEqual(calls, [['Trade', 'canTreat'], ['Trade', 'canTreat']]);
+  assert.deepEqual(calls, Array.from({ length: 7 }, () => ['Trade', 'canTreat']));
 });

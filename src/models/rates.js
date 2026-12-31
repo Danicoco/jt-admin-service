@@ -3,6 +3,8 @@ const { db } = require("../utils/mongoDb");
 const { Schema } = mongoose;
 
 const rateSchema = new Schema({
+  // Optional until a permitted staff member verifies the card denomination.
+  sourceCurrency: { type: String, match: /^[A-Z]{3}$/ },
   type: {
     type: String,
     required: true,

@@ -6,6 +6,19 @@ const { SendEmail } = require("../../../services/zeptomail");
 const Admin = require("../../../models/admin");
 
 const Controller = {
+  labelGiftcardSourceCurrency: async (req, res) => {
+    if (process.env.REFERRAL_CURRENCY_LABELS_ENABLED !== 'true') return jsonFailed(res, {}, 'Currency review is temporarily unavailable', 503);
+    const currency = req.body?.currency, reviewedBy = req.user?.id;
+    const { validCurrencyCode } = require('../../../services/giftcardRateCurrencyMongo');
+    if (!validCurrencyCode(currency) || typeof reviewedBy !== 'string' || !reviewedBy)
+      return jsonFailed(res, {}, 'A valid currency code is required', 400);
+    try {
+      const { recordGiftcardRateCurrency } = require('../../../services/giftcardRateCurrencyRuntime');
+      const result = await recordGiftcardRateCurrency({ rateId: req.params.id, currency, reviewedBy });
+      if (result.status === 'unavailable') return jsonFailed(res, {}, 'Gift-card rate not found', 404);
+      return jsonS(res, 200, 'Currency review recorded', result);
+    } catch (error) { console.error('Currency review failed:', error?.message); return jsonFailed(res, {}, 'Unable to record currency review', 503); }
+  },
   listRates: async (req, res) => {
     try {
       const {
